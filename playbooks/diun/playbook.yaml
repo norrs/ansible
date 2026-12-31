@@ -178,3 +178,12 @@
         state: started
         enabled: true
         name: diun
+
+    - name: Reconcile declared component images
+      tags: [diun-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ diun_service_dir | default('/service/diun') }}"
+        compose_image_updates:
+          diun: "{{ diun_image }}"

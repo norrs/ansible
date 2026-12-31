@@ -5,7 +5,9 @@ After=docker.service nginx-proxy.service
 
 [Service]
 ExecStartPre=/bin/sleep 1
+{% if not (nginx_proxy_acme_image | default('nginxproxy/acme-companion:2.6.0')).startswith('localhost/') %}
 ExecStartPre=/usr/bin/docker pull {{ nginx_proxy_acme_image | default('nginxproxy/acme-companion:2.6.0') }}
+{% endif %}
 ExecStart=/usr/bin/docker run \
   --name nginx-proxy-acme \
   --restart=always \

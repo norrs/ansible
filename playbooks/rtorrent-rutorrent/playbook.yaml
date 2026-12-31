@@ -308,6 +308,21 @@
         - rtorrent_rutorrent_delete_guard_enabled | bool
         - not ansible_check_mode
 
+    - name: Update persisted configuration for modern rTorrent commands
+      tags: [rtorrent-rutorrent-config]
+      become: true
+      ansible.builtin.replace:
+        path: "{{ rtorrent_rutorrent_config_path }}"
+        regexp: "{{ item.regexp }}"
+        replace: "{{ item.replace }}"
+        backup: true
+      loop:
+        - {regexp: '(?m)^[ \t]*encoding[.]add[ \t]*=[^\n]*(?:\n|$)', replace: ''}
+        - {regexp: '(?m)^([ \t]*)schedule2(?=[ \t]*=)', replace: '\g<1>schedule'}
+      when: rtorrent_rutorrent_modern_config | default(false) | bool
+      register: rtorrent_rutorrent_command_config
+      no_log: true
+
     - name: Disable legacy rTorrent completion mover
       become: true
       ansible.builtin.lineinfile:
@@ -531,6 +546,7 @@
           or (rtorrent_rutorrent_delete_guard_script is defined and rtorrent_rutorrent_delete_guard_script.changed)
           or (rtorrent_rutorrent_completion_hook is defined and rtorrent_rutorrent_completion_hook.changed)
           or (rtorrent_rutorrent_erase_hook is defined and rtorrent_rutorrent_erase_hook.changed)
+          or (rtorrent_rutorrent_command_config is defined and rtorrent_rutorrent_command_config.changed)
         )
 
     - name: Test nginx-proxy config after ruTorrent vhost changes
@@ -582,3 +598,27 @@
         enabled: true
         name: rtorrent-rutorrent
       when: not ansible_check_mode
+
+    - name: Wait for the rTorrent engine and web runtime to be healthy
+      become: true
+      community.docker.docker_container_info:
+        name: rtorrent-rutorrent
+      register: rtorrent_rutorrent_runtime_health
+      until: >-
+        rtorrent_rutorrent_runtime_health.exists
+        and (rtorrent_rutorrent_runtime_health.container.State.Health.Status | default('starting')) == 'healthy'
+      retries: 60
+      delay: 2
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Reconcile declared component images
+      tags: [rtorrent-rutorrent-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ rtorrent_rutorrent_service_dir | default('/service/rtorrent-rutorrent') }}"
+        compose_image_updates:
+          rtorrent-rutorrent: "{{ rtorrent_rutorrent_image }}"
+          rtorrent-logs: "{{ rtorrent_rutorrent_logs_image }}"
+          geoip-updater: "{{ rtorrent_rutorrent_geoip_image }}"

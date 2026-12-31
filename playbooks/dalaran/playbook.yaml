@@ -112,6 +112,20 @@
     - never
     - dalaran-remove-tinyauth
 
+- name: "Dalaran - Atuin"
+  ansible.builtin.import_playbook: ../atuin/playbook.yaml
+  vars:
+    atuin_hosts: dalaran
+  tags:
+    - dalaran-atuin
+
+- name: "Dalaran - Plex"
+  ansible.builtin.import_playbook: ../plex/playbook.yaml
+  vars:
+    plex_hosts: dalaran
+  tags:
+    - dalaran-plex
+
 - name: "Dalaran - rTorrent/ruTorrent"
   ansible.builtin.import_playbook: ../rtorrent-rutorrent/playbook.yaml
   vars:

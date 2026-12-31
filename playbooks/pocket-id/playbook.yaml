@@ -211,3 +211,12 @@
         loop_var: pocket_id_group_membership_query
         label: "{{ pocket_id_group_membership_query.item.name }}"
       when: pocket_id_group_membership_query.item.members is defined
+
+    - name: Reconcile declared component images
+      tags: [pocket-id-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ pocket_id_service_dir | default('/service/pocket-id') }}"
+        compose_image_updates:
+          pocket-id: "{{ pocket_id_image }}"

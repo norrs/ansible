@@ -20,7 +20,7 @@
         owner: root
         group: root
         mode: '0644'
-      loop: [Dockerfile, APKBUILD]
+      loop: [Dockerfile]
 
     - name: Build the declared application image if missing
       community.docker.docker_image_build:

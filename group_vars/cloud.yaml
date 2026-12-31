@@ -1,7 +1,14 @@
 ---
-nginx_proxy_image: localhost/nginx-proxy:1.31.9-452f458e74be
-nginx_proxy_acme_image: nginxproxy/acme-companion@sha256:1eb0de92c64fcfa75bb0e7bd278e31bd3084142a6420c327203fbec7dfe97873
+nginx_proxy_image: localhost/nginx-proxy:1.31.11-452f458e74be-r1
+nginx_proxy_acme_image: localhost/nginx-proxy-acme:runtime-20261230-6ebd536df60d-r1
 nginx_proxy_restart_dependents:
   - acme-companion
   - webserver-diablo
   - webserver-norrs
+
+# Declared runtime images; application versions are retained unless noted.
+webmail_image: roundcube/roundcubemail:1.7.7-fpm@sha256:e00cfef15430e977ccd7160a017403a04672aea4ad0b1c77c1497ff4b6bb7732
+webmail_db_image: postgres:15.20-bookworm@sha256:d779f60c7ab018259d986f11f14f5ab741e76f94d2d8781019d1b946bb4bd4f7
+diun_image: localhost/diun:runtime-20261230-069504308e5e-r1
+mailserver_image: localhost/mailserver:runtime-20261230-4b35cb5d547b-r1
+beszel_agent_image: localhost/beszel-agent:runtime-20261230-19febd9a270c-r1

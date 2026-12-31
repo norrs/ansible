@@ -165,7 +165,6 @@
     beszel_agent_service_dir: /service/beszel-agent
     beszel_agent_hub_socket_dir: /service/beszel/beszel_socket
     beszel_agent_system_name: "{{ inventory_hostname }}"
-    beszel_agent_image: henrygd/beszel-agent:alpine
     beszel_agent_docker_socket: /var/run/docker.sock
     beszel_agent_smart_enabled: true
     beszel_agent_smart_devices: []
@@ -290,3 +289,12 @@
         state: started
         enabled: true
         name: beszel-agent
+
+    - name: Reconcile declared component images
+      tags: [beszel-agent-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ beszel_agent_service_dir | default('/service/beszel-agent') }}"
+        compose_image_updates:
+          beszel-agent: "{{ beszel_agent_image }}"

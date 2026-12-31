@@ -490,3 +490,12 @@
         tinyauth_vhost is defined
         and
         tinyauth_vhost.changed
+
+    - name: Reconcile declared component images
+      tags: [tinyauth-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ tinyauth_service_dir | default('/service/tinyauth') }}"
+        compose_image_updates:
+          tinyauth: "{{ tinyauth_image }}"

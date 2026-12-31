@@ -50,7 +50,7 @@
         group: root
         mode: '0644'
       vars:
-        DEFAULT_EMAIL: "{{ lookup('community.general.onepassword', 'nginx-proxy-with-letsencrypt.default_email', field='notesPlain', vault='infra.norrs') }}"
+        DEFAULT_EMAIL: "{{ nginx_acme_email if nginx_acme_email is defined else lookup('community.general.onepassword', 'nginx-proxy-with-letsencrypt.default_email', field='notesPlain', vault='infra.norrs') }}"
       notify: Restart webserver-norrs
 
 
