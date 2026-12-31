@@ -1,0 +1,33 @@
+---
+- name: Atuin
+  hosts: "{{ atuin_hosts | default('dalaran') }}"
+  become: true
+  tasks:
+    - name: Require the existing Atuin data major to remain unchanged
+      ansible.builtin.command:
+        argv: [docker, exec, atuin-db-1, sh, -ec, 'cat "$PGDATA/PG_VERSION"']
+      register: atuin_existing_major
+      changed_when: false
+      check_mode: false
+
+    - name: Check the declared Atuin database image major
+      ansible.builtin.command:
+        argv: [docker, run, --rm, --network, none, --entrypoint, postgres, "{{ atuin_db_image }}", --version]
+      register: atuin_candidate_version
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse a database major upgrade in normal image reconciliation
+      ansible.builtin.assert:
+        that:
+          - atuin_existing_major.stdout | trim == '14'
+          - atuin_candidate_version.stdout is search('PostgreSQL\) 14[.]')
+
+    - name: Reconcile declared Atuin images
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ atuin_service_dir }}"
+        compose_image_file: docker-compose.yml
+        compose_image_updates:
+          atuin: "{{ atuin_image }}"
+          db: "{{ atuin_db_image }}"

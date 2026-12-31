@@ -16,8 +16,9 @@ playbook. Registry images are pulled when missing. Set
 image on the host from [files/image](files/image/) when it is missing. An
 existing image is reused, so give recipe updates a new image tag rather than replacing a tag
 already in use. Repeated runs do not rebuild or restart an unchanged image.
-The current custom image includes nginx 1.31.9 and its matching WebDAV/GeoIP
-modules; no separate security rollout is required.
+The current custom image uses upstream nginx 1.30.9 with matching WebDAV/GeoIP
+modules, PHP 8.5.14, rTorrent 0.16.33 and updated Alpine runtime packages.
+See [the build notes](../../images/README.md).
 
 ## ruTorrent web UI
 
@@ -65,12 +66,13 @@ Ansible enforces mode `0640`:
 /service/rtorrent-rutorrent/passwd/webdav.htpasswd
 ```
 
-The upstream image's `03-config.sh` resets password-file modes to `0644` at
-startup. A root-owned `99-protect-htpasswd.sh` runs after that script and before
+Upstream configuration resets password-file modes to `0644` at startup. A
+root-owned `99-protect-htpasswd.sh` runs after configuration and before
 services start to restore `0640` on exactly these three regular files. The
 managed scripts are bind-mounted read-only outside `/etc/cont-init.d`; a small
-entrypoint copies the hook into that container-local directory and then execs
-the upstream `/init`, forwarding its arguments. This avoids s6 v2 chown/chmod
+entrypoint installs a container-local s6 v2 hook or an s6 v3 oneshot dependency
+after `config` and before nginx, PHP and rTorrent. It then execs the upstream
+`/init`, forwarding its arguments. This avoids s6 v2 chown/chmod
 errors on a read-only bind without skipping any upstream initialization.
 The hook refuses symlinks or missing files and never modifies
 password hashes or other files. nginx runs as PUID/PGID, so it retains read
@@ -88,3 +90,9 @@ Sources:
 
 - https://github.com/crazy-max/docker-rtorrent-rutorrent
 - https://crazymax.dev/geoip-updater/install/docker/
+
+For the modern engine, set `rtorrent_rutorrent_modern_config: true` with an
+explicit `rtorrent_rutorrent_config_path`. The normal playbook backs up the
+persisted file, removes the obsolete `encoding.add` line and renames top-level
+`schedule2` commands to `schedule`, preserving arguments and other settings.
+The full playbook waits for runtime health before reporting success.

@@ -1,7 +1,7 @@
 # Keep the deployed proxy template, docker-gen and forego versions; replace
-# their nginx runtime with the official CVE-2026-123007/123633 fixed image.
+# their nginx runtime with the declared, security-maintained official image.
 ARG PROXY_IMAGE=nginxproxy/nginx-proxy@sha256:bdb00dfb079a51097da03df5a9de935c29d6975d6d3606925b250e58ee440a2a
-ARG NGINX_IMAGE=nginx:1.31.9@sha256:08f354a3b44c422021a5c0f5efb3e27f8f90236b5447d3bac4053f5f50ab6760
+ARG NGINX_IMAGE=nginx:1.31.11@sha256:b7045cf4e8f06ed868be035be6769cf74868104a44c0f137edb65385c9ebbae1
 FROM ${PROXY_IMAGE} AS proxy
 FROM ${NGINX_IMAGE}
 COPY --from=proxy /usr/local/bin/forego /usr/local/bin/forego

@@ -1,7 +1,7 @@
 version: "3.8"
 services:
   roundcubemail:
-    image: roundcube/roundcubemail:latest-fpm
+    image: {{ webmail_image }}
     container_name: roundcubemail
     # restart: unless-stopped
     depends_on:
@@ -23,7 +23,7 @@ services:
       - ROUNDCUBEMAIL_SMTP_SERVER={{ ROUNDCUBE_SMTP_SERVER }} # tls://mail.example.org
 
   roundcubedb:
-    image: postgres:latest
+    image: {{ webmail_db_image }}
     container_name: roundcubedb
     # restart: unless-stopped
     #ports:
@@ -36,7 +36,7 @@ services:
       - POSTGRES_PASSWORD={{ ROUNDCUBE_DB_PASSWORD }}
 
   roundcubenginx:
-    image: {{ nginx_image | default('nginx:1.31.9@sha256:08f354a3b44c422021a5c0f5efb3e27f8f90236b5447d3bac4053f5f50ab6760') }}
+    image: {{ nginx_image | default('nginx:1.31.11@sha256:b7045cf4e8f06ed868be035be6769cf74868104a44c0f137edb65385c9ebbae1') }}
     container_name: roundcubenginx
     # restart: unless-stopped
     expose:

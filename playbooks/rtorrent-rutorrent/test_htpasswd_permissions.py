@@ -1,6 +1,7 @@
 """Exercise the startup hook against temporary synthetic files, never live hashes."""
 
 from pathlib import Path
+import re
 import stat
 import subprocess
 import tempfile
@@ -132,6 +133,40 @@ class PasswordPermissionsTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"one argument\ntwo\n")
         self.assertEqual(target.read_bytes(), source.read_bytes())
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o755)
+
+    def test_s6_v3_protection_orders_all_app_services_after_config(self):
+        root = self.passwd / "s6-rc.d"
+        (root / "config").mkdir(parents=True)
+        for name in ("nginx", "php-fpm", "rtorrent"):
+            (root / name / "dependencies.d").mkdir(parents=True)
+        upstream = self.passwd / "upstream"
+        upstream.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        upstream.chmod(0o755)
+        script = (ROOT / "files/rtorrent-rutorrent/start-with-passwd-protection.sh").read_text()
+        script = script.replace("/etc/s6-overlay/s6-rc.d", str(root))
+        script = script.replace('/init "$@"', f'{upstream} "$@"')
+        for _ in range(2):
+            result = subprocess.run(["sh", "-c", script, "--", "argument with spaces"], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, b"argument with spaces\n")
+        protection = root / "protect-htpasswd"
+        self.assertEqual((protection / "type").read_text(), "oneshot\n")
+        self.assertTrue((protection / "dependencies.d/config").is_file())
+        self.assertIn("/command/with-contenv /bin/sh /usr/local/share/rtorrent/99-protect-htpasswd.sh", (protection / "up").read_text())
+        for name in ("nginx", "php-fpm", "rtorrent"):
+            self.assertTrue((root / name / "dependencies.d/protect-htpasswd").is_file())
+
+    def test_legacy_config_conversion_preserves_values_and_hooks(self):
+        tasks = yaml.safe_load((ROOT / "playbook.yaml").read_text())[0]["tasks"]
+        task = next(t for t in tasks if t.get("register") == "rtorrent_rutorrent_command_config")
+        untouched = 'method.insert = custom.label,string,"https://example.invalid/schedule2"\nmethod.set_key = event.download.erased,delete_erased,"execute=/usr/local/sbin/rtorrent-delete-seed,$d.data_path="\n'
+        legacy = 'encoding.add = utf8\nschedule2 = watch,10,10,"load.start=/pool/nvme/.torrents/*.torrent"\n' + untouched
+        converted = legacy
+        for rule in task["loop"]:
+            converted = re.sub(rule["regexp"], rule["replace"], converted)
+        self.assertEqual(converted, 'schedule = watch,10,10,"load.start=/pool/nvme/.torrents/*.torrent"\n' + untouched)
+        for rule in task["loop"]:
+            self.assertEqual(re.sub(rule["regexp"], rule["replace"], converted), converted)
 
     def test_playbook_installs_root_owned_hook_and_restarts_on_hook_change(self):
         tasks = yaml.safe_load((ROOT / "playbook.yaml").read_text())[0]["tasks"]

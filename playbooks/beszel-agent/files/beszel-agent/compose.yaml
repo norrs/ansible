@@ -1,6 +1,6 @@
 services:
   beszel-agent:
-    image: {{ beszel_agent_image }}
+    image: {{ beszel_agent_image | default('henrygd/beszel-agent:alpine') }}
     container_name: beszel-agent
     restart: unless-stopped
     network_mode: host

@@ -2,13 +2,27 @@
 - name: nginx proxy with letsencrypt
   hosts: "{{ nginx_proxy_hosts | default('cloud') }}"
   tasks:
+    - name: Gather the service manager fact for scoped runtime reconciliation
+      ansible.builtin.setup:
+        gather_subset: [min]
+        filter: ansible_service_mgr
+      tags: [nginx-proxy-runtime, nginx-proxy-acme]
+
+    - name: Ensure the declared ACME companion image is available
+      become: true
+      community.docker.docker_image:
+        name: "{{ nginx_proxy_acme_image }}"
+        source: "{{ 'local' if nginx_proxy_acme_image.startswith('localhost/') else 'pull' }}"
+        state: present
+      tags: [nginx-proxy-acme]
+
     - name: Ensure the declared nginx-proxy image is available
       become: true
       community.docker.docker_image:
         name: "{{ nginx_proxy_image | default('nginxproxy/nginx-proxy:1.7') }}"
         source: "{{ 'local' if (nginx_proxy_image | default('nginxproxy/nginx-proxy:1.7')).startswith('localhost/') else 'pull' }}"
         state: present
-      tags: [nginx-proxy-image]
+      tags: [nginx-proxy-image, nginx-proxy-runtime]
 
     - name: Prepare additional internal proxy networks
       ansible.builtin.import_tasks: tasks/internal-networks.yaml
@@ -72,6 +86,7 @@
       register: nginx_proxy_acme_env
 
     - name: "/etc/systemd/system/nginx-proxy.service"
+      tags: [nginx-proxy-runtime]
       become: true
       ansible.builtin.template:
         src: files/nginx-proxy.service
@@ -94,6 +109,7 @@
       when: nginx_proxy_additional_internal_networks | default([]) | length > 0
 
     - name: "/etc/systemd/system/acme-companion.service"
+      tags: [nginx-proxy-acme]
       become: true
       ansible.builtin.template:
         src: files/acme-companion.service
@@ -106,12 +122,14 @@
 
 
     - name: Just force systemd to reread configs (2.4 and above)
+      tags: [nginx-proxy-runtime, nginx-proxy-acme]
       become: true
       ansible.builtin.systemd:
         daemon_reload: true
-      when: nginx_proxy_unit.changed or acme_companion_unit.changed or nginx_proxy_network_helper.changed | default(false)
+      when: (nginx_proxy_unit.changed | default(false)) or (acme_companion_unit.changed | default(false)) or (nginx_proxy_network_helper.changed | default(false))
 
     - name: Restart nginx-proxy when unit changed
+      tags: [nginx-proxy-runtime]
       become: true
       ansible.builtin.systemd:
         state: restarted
@@ -119,6 +137,7 @@
       when: nginx_proxy_unit.changed or nginx_proxy_network_helper.changed | default(false)
 
     - name: Restore declared reverse dependencies after proxy recreation
+      tags: [nginx-proxy-runtime]
       become: true
       ansible.builtin.systemd:
         state: started
@@ -127,13 +146,15 @@
       when: nginx_proxy_unit.changed or nginx_proxy_network_helper.changed | default(false)
 
     - name: Restart acme-companion when config changed
+      tags: [nginx-proxy-acme]
       become: true
       ansible.builtin.systemd:
         state: restarted
         name: acme-companion
-      when: acme_companion_unit.changed or (nginx_proxy_nsupdate_key is defined and nginx_proxy_nsupdate_key.changed) or (nginx_proxy_acme_env is defined and nginx_proxy_acme_env.changed)
+      when: (acme_companion_unit.changed | default(false)) or (nginx_proxy_nsupdate_key is defined and nginx_proxy_nsupdate_key.changed) or (nginx_proxy_acme_env is defined and nginx_proxy_acme_env.changed)
 
     - name: Make sure a nginx-proxy unit is running
+      tags: [nginx-proxy-runtime]
       become: true
       ansible.builtin.systemd:
         state: started
@@ -141,6 +162,7 @@
         name: nginx-proxy
 
     - name: Make sure a acme-companion unit is running
+      tags: [nginx-proxy-acme]
       become: true
       ansible.builtin.systemd:
         state: started

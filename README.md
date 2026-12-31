@@ -63,7 +63,7 @@ Obtained via 1password integrations.
 
 Inventory declares the desired images: `nginx_proxy_image`,
 `nginx_proxy_acme_image`, `rtorrent_rutorrent_image`,
-`media_stack_jellyfin_proxy_image`, and `nginx_image`
+`media_stack_jellyfin_proxy_image`, `plex_image`, and `nginx_image`
 for the standalone websites and webmail. Update the relevant image reference
 and run the normal host/component playbook. Templates and service handlers
 apply the new image; an unchanged declaration leaves the running service alone.
@@ -123,6 +123,7 @@ Check facts:
 - [playbooks/dalaran/readme.md](./playbooks/dalaran/readme.md)
 - [playbooks/diun/readme.md](./playbooks/diun/readme.md)
 - [playbooks/mailserver/readme.md](./playbooks/mailserver/readme.md)
+- [playbooks/plex/README.md](./playbooks/plex/README.md)
 - [playbooks/oauth2-proxy-remove/readme.md](./playbooks/oauth2-proxy-remove/readme.md)
 - [playbooks/oauth2-proxy/readme.md](./playbooks/oauth2-proxy/readme.md)
 - [playbooks/rtorrent-rutorrent/readme.md](./playbooks/rtorrent-rutorrent/readme.md)

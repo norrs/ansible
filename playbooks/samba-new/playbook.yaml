@@ -129,3 +129,12 @@
         enabled: true
         name: samba-new
       when: not ansible_check_mode
+
+    - name: Reconcile declared component images
+      tags: [samba-new-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "{{ samba_new_service_dir | default('/service/samba-new/dalaran-smb') }}"
+        compose_image_updates:
+          samba: "{{ samba_new_image }}"

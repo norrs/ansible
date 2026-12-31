@@ -45,7 +45,7 @@
 
     - name: "/opt/dms/compose.yaml"
       become: true
-      ansible.builtin.copy:
+      ansible.builtin.template:
         src: ./files/mailserver/compose.yaml
         dest: /opt/dms/compose.yaml
         owner: root
@@ -220,6 +220,15 @@
       register: mailserver_service_alias_results
       changed_when: "'changed' in mailserver_service_alias_results.stdout"
       when: mailserver_service_accounts | default({}) | length > 0
+
+    - name: Reconcile declared component images
+      tags: [mailserver-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "/opt/dms"
+        compose_image_updates:
+          mailserver: "{{ mailserver_image }}"
 
   handlers:
     - name: Restart mailserver

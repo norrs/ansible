@@ -1,0 +1,72 @@
+---
+# Normal component image reconciliation against its existing rendered Compose.
+# Callers declare service -> immutable image references in inventory. Keep all
+# other settings and secret values verbatim; never print the rendered file.
+- name: Require declared component images
+  ansible.builtin.assert:
+    that:
+      - compose_image_updates | length > 0
+      - item.value is search('@sha256:[0-9a-f]{64}$') or item.value is match('^localhost/[^:]+:[A-Za-z0-9_.-]+$')
+  loop: "{{ compose_image_updates | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check whether each exact declared image is already available
+  ansible.builtin.command:
+    argv: [docker, image, inspect, --format, '{{ "{{.Id}}" }}', "{{ item.value }}"]
+  register: compose_image_availability
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  loop: "{{ compose_image_updates | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Ensure each declared component image is available
+  community.docker.docker_image:
+    name: "{{ item.value }}"
+    source: "{{ 'local' if item.value.startswith('localhost/') else 'pull' }}"
+    state: present
+  when: compose_image_availability.results[compose_image_index].rc != 0
+  loop: "{{ compose_image_updates | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+    index_var: compose_image_index
+
+- name: Read the existing component Compose file privately
+  ansible.builtin.slurp:
+    src: "{{ compose_image_project_src }}/{{ compose_image_file | default('compose.yaml') }}"
+  register: compose_image_existing
+  no_log: true
+
+- name: Require one existing image field for each declared service
+  ansible.builtin.assert:
+    that:
+      - (compose_image_existing.content | b64decode | from_yaml).services[item.key] is defined
+      - >-
+        (compose_image_existing.content | b64decode | regex_findall(
+          '(?ms)^  ' ~ (item.key | regex_escape) ~ ':\r?\n(?:(?!^  [^\s#][^:\n]*:).)*?^    image: [^\n]+') | length) == 1
+  loop: "{{ compose_image_updates | dict2items }}"
+  no_log: true
+
+- name: Set declared service images while preserving other configuration
+  ansible.builtin.replace:
+    path: "{{ compose_image_project_src }}/{{ compose_image_file | default('compose.yaml') }}"
+    regexp: >-
+      (?ms)(^  {{ item.key | regex_escape }}:\r?\n(?:(?!^  [^\s#][^:\n]*:).)*?^    image: )(["']?)[^"'\n]+\2[ \t]*$
+    replace: "\\g<1>\\g<2>{{ item.value }}\\g<2>"
+    backup: true
+    validate: "docker compose --project-directory {{ compose_image_project_src }} --file %s config --quiet"
+  loop: "{{ compose_image_updates | dict2items }}"
+  no_log: true
+
+- name: Reconcile only the declared component services
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_image_project_src }}"
+    files: ["{{ compose_image_file | default('compose.yaml') }}"]
+    services: "{{ compose_image_updates.keys() | list }}"
+    dependencies: false
+    state: present
+    pull: never
+    wait: true
+    wait_timeout: 180

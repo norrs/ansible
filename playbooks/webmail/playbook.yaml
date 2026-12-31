@@ -81,6 +81,78 @@
         enabled: true
         name: webmail
 
+    - name: Reconcile the declared webmail nginx frontend
+      tags: [webmail-nginx]
+      become: true
+      block:
+        - name: Read existing webmail Compose file privately
+          ansible.builtin.slurp:
+            src: /opt/webmail/compose.yaml
+          register: webmail_existing_compose
+          no_log: true
+
+        - name: Require the existing frontend image field before replacement
+          ansible.builtin.assert:
+            that:
+              - >-
+                (webmail_existing_compose.content | b64decode | regex_findall('(?m)^  roundcubenginx:\n    image: [^\n]+$') | length) == 1
+          no_log: true
+
+        - name: Set the declared frontend image without changing other services
+          ansible.builtin.replace:
+            path: /opt/webmail/compose.yaml
+            regexp: '(?m)^(  roundcubenginx:\n    image: )[^\n]+$'
+            replace: '\g<1>{{ nginx_image }}'
+            backup: true
+            validate: docker compose --file %s config --quiet
+          no_log: true
+
+        - name: Reconcile only the webmail nginx service
+          community.docker.docker_compose_v2:
+            project_src: /opt/webmail
+            services: [roundcubenginx]
+            dependencies: false
+            state: present
+            pull: missing
+            wait: true
+            wait_timeout: 90
+
+    - name: Check existing webmail database major before image reconciliation
+      tags: [webmail-images]
+      become: true
+      ansible.builtin.command:
+        argv: [docker, exec, roundcubedb, sh, -ec, 'cat "$PGDATA/PG_VERSION"']
+      register: webmail_existing_major
+      changed_when: false
+      check_mode: false
+
+    - name: Check declared webmail database image major
+      tags: [webmail-images]
+      become: true
+      ansible.builtin.command:
+        argv: [docker, run, --rm, --network, none, --entrypoint, postgres, "{{ webmail_db_image }}", --version]
+      register: webmail_candidate_version
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse a webmail database major change
+      tags: [webmail-images]
+      ansible.builtin.assert:
+        that:
+          - webmail_existing_major.stdout | trim == '15'
+          - webmail_candidate_version.stdout is search('PostgreSQL\) 15[.]')
+
+    - name: Reconcile declared component images
+      tags: [webmail-images]
+      become: true
+      ansible.builtin.import_tasks: ../docker/tasks/compose-images.yaml
+      vars:
+        compose_image_project_src: "/opt/webmail"
+        compose_image_updates:
+          roundcubemail: "{{ webmail_image }}"
+          roundcubedb: "{{ webmail_db_image }}"
+          roundcubenginx: "{{ nginx_image }}"
+
   handlers:
     - name: Restart webmail
       become: true
